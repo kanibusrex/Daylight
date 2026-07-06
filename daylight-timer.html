@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Daylight">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0c0f16">
+<title>Daylight — a focus timer</title>
+<link rel="icon" id="favicon" href="">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink: #0c0f16;
+    --surface: #151a24;
+    --surface-2: #1b2230;
+    --text: #f2ede2;
+    --muted: #8b93a3;
+    --muted-2: #5c6472;
+    --ember: #e8a33d;
+    --ember-glow: #ffd58a;
+    --dusk: #8f9fd1;
+    --dusk-glow: #c9d3ea;
+    --hairline: rgba(242,237,226,0.10);
+    --radius-card: 28px;
+    --radius-pill: 999px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--ink);
+    color: var(--text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100dvh;
+    overscroll-behavior: none;
+  }
+
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    min-height: 100dvh;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 440px;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+    position: relative;
+  }
+
+  @media (min-width: 480px) {
+    body { padding: 40px 16px; align-items: center; }
+    .app {
+      min-height: auto;
+      border-radius: 36px;
+      box-shadow: 0 40px 90px -30px rgba(0,0,0,0.7), 0 0 0 1px var(--hairline);
+      padding: 28px 24px 28px;
+      background: linear-gradient(180deg, var(--surface), var(--ink) 60%);
+    }
+  }
+
+  /* ---------- header ---------- */
+  .brand {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 18px;
+  }
+  .brand-name {
+    font-family: 'Fraunces', serif;
+    font-size: 1.05rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: var(--text);
+  }
+  .brand-name span { color: var(--muted); font-weight: 400; }
+
+  .eyebrow {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    transition: color 0.4s ease;
+  }
+  .eyebrow.focus { color: var(--ember); }
+  .eyebrow.short, .eyebrow.long { color: var(--dusk); }
+
+  /* ---------- scene (the signature element) ---------- */
+  .scene-wrap {
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    position: relative;
+    height: min(48vh, 360px);
+    min-height: 260px;
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    background: #0a0c12;
+  }
+
+  .sky {
+    position: absolute;
+    inset: 0;
+    transition: background 0.9s ease;
+  }
+  .sky.focus {
+    background: linear-gradient(180deg, #1c2c4d 0%, #2f4770 32%, #d98f4e 68%, #ffd58a 100%);
+  }
+  .sky.short, .sky.long {
+    background: linear-gradient(180deg, #060812 0%, #0f1526 45%, #1c2440 78%, #2c3560 100%);
+  }
+
+  .stars {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.9s ease;
+  }
+  .sky-mode-break .stars { opacity: 1; }
+  .star {
+    position: absolute;
+    width: 2px; height: 2px;
+    background: #eef1ff;
+    border-radius: 50%;
+    animation: twinkle 3.6s ease-in-out infinite;
+  }
+  @keyframes twinkle { 0%,100%{opacity:0.25;} 50%{opacity:0.9;} }
+
+  .hill {
+    position: absolute;
+    left: 50%;
+    bottom: -18%;
+    width: 150%;
+    height: 40%;
+    transform: translateX(-50%);
+    background: #10141d;
+    border-radius: 50%;
+    box-shadow: 0 -1px 0 rgba(242,237,226,0.04);
+  }
+  .sky-mode-focus ~ .hill,
+  .scene-wrap[data-mode="focus"] .hill { background: #171b16; }
+
+  .orb {
+    position: absolute;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    top: 0; left: 0;
+    transform: translate(0,0);
+    will-change: transform;
+  }
+  .orb.focus {
+    background: radial-gradient(circle at 35% 30%, #fff2cf, var(--ember-glow) 40%, var(--ember) 75%);
+    box-shadow: 0 0 40px 10px rgba(232,163,61,0.55), 0 0 90px 30px rgba(232,163,61,0.18);
+  }
+  .orb.break {
+    background: radial-gradient(circle at 32% 30%, #ffffff, var(--dusk-glow) 45%, var(--dusk) 85%);
+    box-shadow: 0 0 26px 6px rgba(201,211,234,0.35), 0 0 60px 20px rgba(143,159,209,0.12);
+  }
+
+  .readout {
+    position: absolute;
+    left: 0; right: 0;
+    bottom: 14%;
+    text-align: center;
+    z-index: 2;
+  }
+  .time {
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 600;
+    font-size: clamp(2.8rem, 13vw, 4rem);
+    letter-spacing: 0.01em;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    text-shadow: 0 2px 24px rgba(0,0,0,0.35);
+  }
+  .subline {
+    margin-top: 2px;
+    font-size: 0.78rem;
+    color: rgba(255,255,255,0.75);
+    letter-spacing: 0.04em;
+  }
+
+  /* ---------- dots ---------- */
+  .dots {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin: 18px 0 4px;
+  }
+  .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--muted);
+    transition: all 0.3s ease;
+  }
+  .dot.done { background: var(--ember); box-shadow: none; }
+  .dot.current { box-shadow: inset 0 0 0 1.5px var(--text); }
+
+  /* ---------- controls ---------- */
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    margin: 22px 0 20px;
+  }
+  .icon-btn {
+    width: 52px; height: 52px;
+    border-radius: 50%;
+    border: 1px solid var(--hairline);
+    background: var(--surface-2);
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: border-color 0.2s ease, color 0.2s ease;
+  }
+  .icon-btn:hover { color: var(--text); border-color: rgba(242,237,226,0.25); }
+  .icon-btn:focus-visible, .primary-btn:focus-visible, .tab:focus-visible, .stepper button:focus-visible, .link-btn:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+  .icon-btn svg { width: 20px; height: 20px; }
+
+  .primary-btn {
+    min-width: 168px;
+    height: 64px;
+    border-radius: var(--radius-pill);
+    border: none;
+    font-family: 'Inter', sans-serif;
+    font-weight: 700;
+    font-size: 0.92rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    color: #12161c;
+    transition: background 0.4s ease, transform 0.15s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .primary-btn:active { transform: scale(0.97); }
+  .primary-btn.focus { background: linear-gradient(180deg, var(--ember-glow), var(--ember)); }
+  .primary-btn.break { background: linear-gradient(180deg, var(--dusk-glow), var(--dusk)); }
+  .primary-btn svg { width: 18px; height: 18px; }
+
+  /* ---------- mode tabs ---------- */
+  .tabs {
+    display: flex;
+    background: var(--surface-2);
+    border-radius: var(--radius-pill);
+    padding: 4px;
+    gap: 4px;
+  }
+  .tab {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: 'Inter', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 10px 6px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    transition: background 0.25s ease, color 0.25s ease;
+  }
+  .tab.active { background: var(--ink); color: var(--text); }
+
+  /* ---------- settings ---------- */
+  .settings-toggle {
+    margin: 16px auto 0;
+    display: block;
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-family: 'Inter', sans-serif;
+    cursor: pointer;
+    padding: 8px;
+  }
+  .settings-toggle:hover { color: var(--text); }
+
+  .settings-panel {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.35s ease;
+  }
+  .settings-panel.open { max-height: 240px; }
+  .settings-inner {
+    margin-top: 10px;
+    padding: 14px;
+    border-radius: 18px;
+    background: var(--surface-2);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .setting-label { font-size: 0.82rem; color: var(--text); }
+  .stepper { display: flex; align-items: center; gap: 10px; }
+  .stepper button {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    border: 1px solid var(--hairline);
+    background: var(--ink);
+    color: var(--text);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .stepper button:hover { border-color: rgba(242,237,226,0.3); }
+  .stepper .val {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.85rem;
+    width: 46px;
+    text-align: center;
+  }
+
+  .footnote {
+    margin-top: auto;
+    padding-top: 18px;
+    text-align: center;
+    font-size: 0.7rem;
+    color: var(--muted-2, var(--muted));
+    letter-spacing: 0.02em;
+  }
+  .shortcuts-hint { display: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .shortcuts-hint {
+      display: block;
+      margin-top: 4px;
+      font-size: 0.68rem;
+      color: var(--muted-2, var(--muted));
+      opacity: 0.7;
+    }
+    .shortcuts-hint kbd {
+      font-family: 'IBM Plex Mono', monospace;
+      background: var(--surface-2);
+      border: 1px solid var(--hairline);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 0.65rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .star { animation: none; opacity: 0.6; }
+    .sky, .stars, .primary-btn, .dot { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="brand">
+    <div class="brand-name">Daylight <span>· focus timer</span></div>
+    <div class="eyebrow focus" id="eyebrow">Focus</div>
+  </div>
+
+  <div class="scene-wrap" id="sceneWrap" data-mode="focus">
+    <div class="sky focus" id="sky"></div>
+    <div class="stars" id="stars"></div>
+    <div class="hill"></div>
+    <div class="orb focus" id="orb"></div>
+    <div class="readout">
+      <div class="time" id="timeDisplay">25:00</div>
+      <div class="subline" id="subline">Session 1 of 4</div>
+    </div>
+  </div>
+
+  <div class="dots" id="dots"></div>
+
+  <div class="controls">
+    <button class="icon-btn" id="resetBtn" aria-label="Reset this session" title="Reset">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+    </button>
+
+    <button class="primary-btn focus" id="startBtn">
+      <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      <span id="startLabel">Start</span>
+    </button>
+
+    <button class="icon-btn" id="skipBtn" aria-label="Skip to next session" title="Skip">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+    </button>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-mode="focus">Focus</button>
+    <button class="tab" data-mode="short">Short break</button>
+    <button class="tab" data-mode="long">Long break</button>
+  </div>
+
+  <button class="settings-toggle" id="settingsToggle">Edit durations ›</button>
+  <div class="settings-panel" id="settingsPanel">
+    <div class="settings-inner">
+      <div class="setting-row">
+        <span class="setting-label">Focus</span>
+        <div class="stepper">
+          <button data-key="focus" data-dir="-1">–</button>
+          <span class="val" id="val-focus">25 min</span>
+          <button data-key="focus" data-dir="1">+</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Short break</span>
+        <div class="stepper">
+          <button data-key="short" data-dir="-1">–</button>
+          <span class="val" id="val-short">5 min</span>
+          <button data-key="short" data-dir="1">+</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Long break</span>
+        <div class="stepper">
+          <button data-key="long" data-dir="-1">–</button>
+          <span class="val" id="val-long">15 min</span>
+          <button data-key="long" data-dir="1">+</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footnote">Add to your Home Screen for a full-screen timer</div>
+  <div class="shortcuts-hint"><kbd>Space</kbd> start/pause &nbsp; <kbd>R</kbd> reset &nbsp; <kbd>←</kbd><kbd>→</kbd> switch mode</div>
+</div>
+
+<script>
+(function(){
+  const durations = { focus: 25*60, short: 5*60, long: 15*60 };
+  const stepMinutes = { focus: 5, short: 1, long: 5 };
+  const minMinutes = { focus: 5, short: 1, long: 5 };
+  const maxMinutes = { focus: 90, short: 30, long: 45 };
+
+  let mode = 'focus';
+  let total = durations.focus;
+  let elapsedAtPause = 0;
+  let startTimestamp = null;
+  let running = false;
+  let completedFocusCount = 0; // 0-3, resets after long break
+  let rafId = null;
+  let audioCtx = null;
+  let wakeLock = null;
+  let notifyPermissionAsked = false;
+  const defaultTitle = document.title;
+  const faviconEl = document.getElementById('favicon');
+  const faviconCanvas = document.createElement('canvas');
+  faviconCanvas.width = 32; faviconCanvas.height = 32;
+  const faviconCtx = faviconCanvas.getContext('2d');
+
+  const sceneWrap = document.getElementById('sceneWrap');
+  const sky = document.getElementById('sky');
+  const starsEl = document.getElementById('stars');
+  const orb = document.getElementById('orb');
+  const timeDisplay = document.getElementById('timeDisplay');
+  const subline = document.getElementById('subline');
+  const eyebrow = document.getElementById('eyebrow');
+  const dotsEl = document.getElementById('dots');
+  const startBtn = document.getElementById('startBtn');
+  const startLabel = document.getElementById('startLabel');
+  const playIcon = document.getElementById('playIcon');
+  const resetBtn = document.getElementById('resetBtn');
+  const skipBtn = document.getElementById('skipBtn');
+  const tabs = document.getElementById('tabs');
+  const settingsToggle = document.getElementById('settingsToggle');
+  const settingsPanel = document.getElementById('settingsPanel');
+
+  // build stars once
+  const starCount = 18;
+  for (let i=0;i<starCount;i++){
+    const s = document.createElement('div');
+    s.className = 'star';
+    s.style.left = (Math.random()*96+2) + '%';
+    s.style.top = (Math.random()*55+4) + '%';
+    s.style.animationDelay = (Math.random()*3) + 's';
+    starsEl.appendChild(s);
+  }
+
+  function isBreak(m){ return m === 'short' || m === 'long'; }
+
+  function fmt(sec){
+    sec = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(sec/60);
+    const s = sec % 60;
+    return String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+  }
+
+  function modeLabel(m){
+    return m === 'focus' ? 'Focus' : (m === 'short' ? 'Short break' : 'Long break');
+  }
+
+  function updateDots(){
+    dotsEl.innerHTML = '';
+    for (let i=0;i<4;i++){
+      const d = document.createElement('div');
+      d.className = 'dot';
+      if (i < completedFocusCount) d.classList.add('done');
+      if (i === completedFocusCount && mode === 'focus') d.classList.add('current');
+      dotsEl.appendChild(d);
+    }
+  }
+
+  function renderModeChrome(){
+    const brk = isBreak(mode);
+    sceneWrap.dataset.mode = mode;
+    sceneWrap.classList.toggle('sky-mode-break', brk);
+    sky.className = 'sky ' + mode;
+    orb.className = 'orb ' + (brk ? 'break' : 'focus');
+    eyebrow.textContent = modeLabel(mode);
+    eyebrow.className = 'eyebrow ' + mode;
+    startBtn.className = 'primary-btn ' + (brk ? 'break' : 'focus');
+    subline.textContent = mode === 'focus'
+      ? ('Session ' + (completedFocusCount+1) + ' of 4')
+      : (mode === 'long' ? 'Long break — stretch a little' : 'Short break');
+    tabs.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+    updateDots();
+  }
+
+  function getElapsed(){
+    if (!running) return elapsedAtPause;
+    return elapsedAtPause + (Date.now() - startTimestamp) / 1000;
+  }
+
+  function positionOrb(progress){
+    // progress: 0 (start, horizon-left) -> 1 (end, horizon-right); arcs up at 0.5
+    const t = Math.min(1, Math.max(0, progress));
+    const rect = sceneWrap.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+    const padX = w * 0.08, padTop = h * 0.10, padBottom = h * 0.62;
+    const x = padX + t * (w - padX*2) - 23; // center 46px orb
+    const y = padTop + (1 - Math.sin(t*Math.PI)) * (padBottom - padTop) - 23;
+    orb.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+  }
+
+  function updateTitleAndFavicon(remaining, brk){
+    if (running || (elapsedAtPause > 0 && elapsedAtPause < total)) {
+      const label = running ? '' : 'Paused · ';
+      document.title = label + fmt(remaining) + ' · ' + modeLabel(mode);
+    } else {
+      document.title = defaultTitle;
+    }
+    drawFavicon(remaining, brk);
+  }
+
+  function drawFavicon(remaining, brk){
+    const ctx = faviconCtx;
+    ctx.clearRect(0,0,32,32);
+    ctx.beginPath();
+    ctx.arc(16,16,15,0,Math.PI*2);
+    ctx.fillStyle = brk ? '#8f9fd1' : '#e8a33d';
+    ctx.fill();
+    const mins = Math.floor(remaining/60);
+    const label = mins >= 1 ? String(mins) : String(Math.ceil(remaining));
+    ctx.fillStyle = '#12161c';
+    ctx.font = 'bold 17px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 16, 17);
+    faviconEl.href = faviconCanvas.toDataURL('image/png');
+  }
+
+  function resetTitleAndFavicon(){
+    document.title = defaultTitle;
+    faviconEl.href = '';
+  }
+
+  async function acquireWakeLock(){
+    try {
+      if ('wakeLock' in navigator) {
+        wakeLock = await navigator.wakeLock.request('screen');
+      }
+    } catch (e) { /* not available or denied, ignore */ }
+  }
+
+  function releaseWakeLock(){
+    if (wakeLock) { wakeLock.release().catch(()=>{}); wakeLock = null; }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (running && document.visibilityState === 'visible' && !wakeLock) acquireWakeLock();
+  });
+
+  function maybeAskNotificationPermission(){
+    if (notifyPermissionAsked) return;
+    notifyPermissionAsked = true;
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  }
+
+  function notifyCompletion(finishedMode){
+    if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch(e){} }
+    if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+      const wasBreak = isBreak(finishedMode);
+      const body = wasBreak ? 'Break is over — ready for the next focus session.' : 'Nice work — time for a break.';
+      try { new Notification('Daylight', { body, tag: 'daylight-timer' }); } catch(e){}
+    }
+  }
+
+  function ensureAudio(){
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function chime(){
+    try {
+      ensureAudio();
+      const now = audioCtx.currentTime;
+      [0, 0.18, 0.36].forEach((offset, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = i === 2 ? 880 : 660;
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.32);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.34);
+      });
+    } catch(e) { /* audio unavailable, fail silently */ }
+  }
+
+  function setMode(newMode, opts){
+    opts = opts || {};
+    mode = newMode;
+    total = durations[mode];
+    elapsedAtPause = 0;
+    running = false;
+    startTimestamp = null;
+    renderModeChrome();
+    renderStatic();
+    setStartUI(false);
+  }
+
+  function renderStatic(){
+    const remaining = total - getElapsed();
+    timeDisplay.textContent = fmt(remaining);
+    positionOrb(getElapsed()/total);
+    updateTitleAndFavicon(remaining, isBreak(mode));
+  }
+
+  function setStartUI(isRunning){
+    startLabel.textContent = isRunning ? 'Pause' : 'Start';
+    playIcon.innerHTML = isRunning
+      ? '<rect x="6" y="5" width="4" height="14"></rect><rect x="14" y="5" width="4" height="14"></rect>'
+      : '<path d="M8 5v14l11-7z"/>';
+    if (isRunning) { playIcon.setAttribute('fill','currentColor'); playIcon.querySelectorAll('rect').forEach(r=>r.setAttribute('fill','currentColor')); }
+  }
+
+  function advanceAfterCompletion(){
+    chime();
+    notifyCompletion(mode);
+    if (mode === 'focus') {
+      completedFocusCount = (completedFocusCount + 1);
+      const next = (completedFocusCount % 4 === 0) ? 'long' : 'short';
+      if (completedFocusCount % 4 === 0) { /* keep count at 4 visually then reset after long break starts */ }
+      setMode(next);
+    } else {
+      if (mode === 'long') completedFocusCount = 0;
+      setMode('focus');
+    }
+  }
+
+  function tick(){
+    const remaining = total - getElapsed();
+    if (remaining <= 0) {
+      running = false;
+      elapsedAtPause = total;
+      timeDisplay.textContent = '00:00';
+      positionOrb(1);
+      releaseWakeLock();
+      advanceAfterCompletion();
+      return;
+    }
+    timeDisplay.textContent = fmt(remaining);
+    positionOrb(getElapsed()/total);
+    updateTitleAndFavicon(remaining, isBreak(mode));
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function start(){
+    if (running) return;
+    ensureAudio();
+    maybeAskNotificationPermission();
+    acquireWakeLock();
+    running = true;
+    startTimestamp = Date.now();
+    setStartUI(true);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function pause(){
+    if (!running) return;
+    elapsedAtPause = getElapsed();
+    running = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    releaseWakeLock();
+    setStartUI(false);
+    updateTitleAndFavicon(total - elapsedAtPause, isBreak(mode));
+  }
+
+  startBtn.addEventListener('click', () => { running ? pause() : start(); });
+
+  resetBtn.addEventListener('click', () => {
+    running = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    releaseWakeLock();
+    elapsedAtPause = 0;
+    startTimestamp = null;
+    setStartUI(false);
+    renderStatic();
+    resetTitleAndFavicon();
+  });
+
+  skipBtn.addEventListener('click', () => {
+    if (rafId) cancelAnimationFrame(rafId);
+    running = false;
+    advanceAfterCompletion();
+  });
+
+  tabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('.tab');
+    if (!btn) return;
+    if (rafId) cancelAnimationFrame(rafId);
+    setMode(btn.dataset.mode);
+  });
+
+  settingsToggle.addEventListener('click', () => {
+    const open = settingsPanel.classList.toggle('open');
+    settingsToggle.textContent = open ? 'Hide durations ‹' : 'Edit durations ›';
+  });
+
+  document.querySelectorAll('.stepper button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.key;
+      const dir = parseInt(btn.dataset.dir, 10);
+      const curMin = durations[key] / 60;
+      const nextMin = Math.min(maxMinutes[key], Math.max(minMinutes[key], curMin + dir*stepMinutes[key]));
+      durations[key] = nextMin * 60;
+      document.getElementById('val-' + key).textContent = nextMin + ' min';
+      if (key === mode && !running) {
+        total = durations[mode];
+        elapsedAtPause = 0;
+        renderStatic();
+        renderModeChrome();
+      }
+    });
+  });
+
+  window.addEventListener('resize', () => { if (!running) positionOrb(getElapsed()/total); });
+
+  function switchModeRelative(dir){
+    const order = ['focus','short','long'];
+    const idx = order.indexOf(mode);
+    const next = order[(idx + dir + order.length) % order.length];
+    if (rafId) cancelAnimationFrame(rafId);
+    setMode(next);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    const tag = document.activeElement ? document.activeElement.tagName : '';
+    if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.code === 'Space') { e.preventDefault(); running ? pause() : start(); }
+    else if (e.key === 'r' || e.key === 'R') { resetBtn.click(); }
+    else if (e.key === 'ArrowRight') { switchModeRelative(1); }
+    else if (e.key === 'ArrowLeft') { switchModeRelative(-1); }
+  });
+
+  // init
+  setMode('focus');
+})();
+</script>
+</body>
+</html>
